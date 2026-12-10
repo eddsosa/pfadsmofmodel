@@ -204,9 +204,12 @@ def analyze_isotherms(df, label="isotherm"):
             if popt is None:
                 print(f"  {name:10s}: fit failed (extend C range or relax bounds)")
                 continue
-            pretty = {"Langmuir": f"qmax={popt[0]:.2f} mg/g, KL={popt[1]:.4f} L/mg",
-                      "Freundlich": f"KF={popt[0]:.3f}, 1/n={1.0/popt[1]:.3f}",
-                      "Sips": f"qs={popt[0]:.2f}, KS={popt[1]:.4f}, a={popt[2]:.3f}"}[name]
+            if name == "Langmuir":
+                pretty = f"qmax={popt[0]:.2f} mg/g, KL={popt[1]:.4f} L/mg"
+            elif name == "Freundlich":
+                pretty = f"KF={popt[0]:.3f}, 1/n={1.0/popt[1]:.3f}"
+            else:  # Sips
+                pretty = f"qs={popt[0]:.2f}, KS={popt[1]:.4f}, a={popt[2]:.3f}"
             print(f"  {name:10s}: {pretty}   R2 = {rr:.4f}")
             row = {"dataset": f"{label}_T{T:.0f}", "analysis": "isotherm", "model": name}
             for i, v in enumerate(popt):
@@ -313,11 +316,12 @@ def demo_data():
     rows = []
     for T in TEMPERATURES_K:
         KL_T = KL * np.exp(-800.0 * (1.0 / T - 1.0 / 298.15))   # mild T dependence
-        q = (qmax * KL_T * Ce) / (1 + KL_T * Ce)
-        C0_T = C0 + q * M_G / V_L
-        Ce_noisy = Ce + rng.normal(0, 0.01 * Ce.max(), Ce.size)
-        for c0, ce in zip(C0_T, Ce_noisy):
-            rows.append({"T_K": T, "C0_mg_L": c0, "Ce_mg_L": max(ce, 1e-4)})
+        # Mass-balance consistency: C0 = Ce + q*M/V so that
+        # qe = (C0 - Ce)*V/M recovers q at every point.
+        for ce in Ce + rng.normal(0, 0.01 * Ce.max(), Ce.size):
+            ce = max(ce, 1e-4)
+            q = (qmax * KL_T * ce) / (1 + KL_T * ce)
+            rows.append({"T_K": T, "C0_mg_L": ce + q * M_G / V_L, "Ce_mg_L": ce})
     iso = pd.DataFrame(rows)
     return kin, iso
 
